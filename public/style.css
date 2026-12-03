@@ -164,7 +164,11 @@ button, input, select { font: inherit; color: inherit; }
 .sidebar::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--brand-gradient); }
 .sb-head { display: flex; align-items: center; justify-content: center; position: relative; }
 .sb-logo { width: 120px; height: auto; }
-.sb-close { display: none; position: absolute; right: 0; top: 0; }
+.sb-close { position: absolute; right: -6px; top: -6px; color: var(--muted); }
+/* sidebar recolhível no desktop (botão « na sidebar e ☰ na barra do topo) */
+.sidebar { transition: width .25s ease, flex-basis .25s ease, padding .25s ease; }
+.app.sb-hidden .sidebar { width: 0; flex-basis: 0; padding-left: 0; padding-right: 0; border-right: 0; }
+.app.sb-hidden .sidebar > * { visibility: hidden; }
 .sb-block h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 10px; font-weight: 700; }
 .sb-grow { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .date-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -230,7 +234,8 @@ button, input, select { font: inherit; color: inherit; }
 .top-title { flex: 1; min-width: 0; }
 .top-title h1 { font-size: 30px; line-height: 1; text-shadow: 0 1px 2px rgba(119,52,19,.35); }
 .top-title p { margin: 2px 0 0; font-size: 13px; }
-.sb-open { display: none; color: #fff; }
+.sb-open { color: #fff; }
+.sb-open:hover { background: rgba(255,255,255,.16); }
 .progress-wrap { width: 220px; }
 .progress-lbl { font-size: 12px; color: #fff; font-weight: 600; margin-bottom: 6px; text-align: right; }
 .progress { height: 8px; background: rgba(29,29,27,.22); border-radius: 99px; overflow: hidden; }
@@ -242,7 +247,13 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 /* ---------- KPIs ---------- */
-.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+/* 7 cartões: 7 colunas no desktop largo; 4 colunas com o cartão de copos ocupando 2 linhas (4 × 2);
+   2 colunas com o cartão de copos na largura toda (1 + 3 × 2). A grade fecha sem buracos em todos os tamanhos. */
+.kpis { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 14px; }
+.kpis .kpi-accent .kpi-drill-hint { margin-top: auto; }
+/* o valor acompanha a largura do cartão (não da janela), para caber nas 7 colunas */
+.kpis .kpi { container-type: inline-size; padding: 14px 15px; }
+.kpis .kpi-val { font-size: clamp(17px, 14.5cqi, 28px); }
 .kpi {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px;
   box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 4px; min-width: 0;
@@ -377,8 +388,17 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 /* ---------- responsive ---------- */
+@media (max-width: 1720px) {
+  .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kpis .kpi-accent { grid-row: span 2; }
+}
+.app.sb-hidden .kpis { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.app.sb-hidden .kpis .kpi-accent { grid-row: auto; }
+@media (max-width: 1440px) {
+  .app.sb-hidden .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .app.sb-hidden .kpis .kpi-accent { grid-row: span 2; }
+}
 @media (max-width: 1280px) {
-  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .grid-2 { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
@@ -389,19 +409,22 @@ button, input, select { font: inherit; color: inherit; }
   .app.sb-on .sidebar { transform: none; }
   .app.sb-on .sb-backdrop { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 999; }
   .sb-close, .sb-open { display: inline-block; }
+  .app.sb-hidden .sidebar { width: 280px; flex-basis: 280px; padding: 18px 16px; }
+  .app.sb-hidden .sidebar > * { visibility: visible; }
   .main { padding: 12px 16px 24px; }
   .topbar { flex-wrap: wrap; padding: 12px 14px; gap: 12px; }
   .top-logo { width: 54px; }
   .top-title h1 { font-size: 18px; }
   .progress-wrap { width: 100%; }
   .progress-lbl { text-align: left; }
-  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .kpi-val { font-size: 21px; }
+  .kpis, .app.sb-hidden .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpis .kpi-accent, .app.sb-hidden .kpis .kpi-accent { grid-row: auto; grid-column: 1 / -1; }
+  .kpi-val, .kpis .kpi-val { font-size: 21px; }
   .map-grid { grid-template-columns: minmax(0, 1fr); }
   .map { height: 360px; }
 }
 @media (max-width: 480px) {
-  .kpis { grid-template-columns: minmax(0, 1fr); }
+  .kpis, .app.sb-hidden .kpis { grid-template-columns: minmax(0, 1fr); }
   .rank .hide-sm { display: none; }
 }
 

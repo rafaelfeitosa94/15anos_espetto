@@ -40,7 +40,7 @@
   <aside id="sidebar" class="sidebar">
     <div class="sb-head">
       <img src="logo.png" alt="Espetto Carioca 15 anos" class="logo sb-logo">
-      <button class="icon-btn sb-close" id="sbClose" aria-label="Fechar filtros">✕</button>
+      <button class="icon-btn sb-close" id="sbClose" aria-label="Ocultar filtros" title="Ocultar filtros">«</button>
     </div>
 
     <div class="sb-block">
@@ -87,7 +87,7 @@
 
   <main class="main">
     <header class="topbar">
-      <button class="icon-btn sb-open" id="sbOpen" aria-label="Abrir filtros">☰</button>
+      <button class="icon-btn sb-open" id="sbOpen" aria-label="Mostrar filtros" title="Mostrar/ocultar filtros" aria-controls="sidebar" aria-expanded="true">☰</button>
       <img src="logo.png" alt="Espetto Carioca 15 anos" class="logo top-logo">
       <div class="top-title">
         <h1>Ação Copo 15 Anos</h1>
@@ -138,6 +138,18 @@
         <strong class="kpi-val" id="kTm">—</strong>
         <span class="kpi-sub" id="kTmS">faturamento ÷ comandas</span>
         <span class="kpi-aa" id="kTmAA"></span>
+      </article>
+      <article class="kpi">
+        <span class="kpi-lbl" title="TC do ERP: pessoas informadas no fechamento das contas (Degust), pessoas distintas (Zig) e QTE_PESS (Península)">Total de clientes</span>
+        <strong class="kpi-val" id="kCli">—</strong>
+        <span class="kpi-sub" id="kCliS">—</span>
+        <span class="kpi-aa" id="kCliAA"></span>
+      </article>
+      <article class="kpi">
+        <span class="kpi-lbl" title="Faturamento ÷ clientes, só nos dias com clientes informados">Ticket por cliente</span>
+        <strong class="kpi-val" id="kTmCli">—</strong>
+        <span class="kpi-sub">faturamento ÷ clientes</span>
+        <span class="kpi-aa" id="kTmCliAA"></span>
       </article>
     </section>
 

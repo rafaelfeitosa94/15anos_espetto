@@ -314,15 +314,16 @@
   function aggregate() {
     const dias = DATA.dias;
     const inDay = dias.map(d => d >= state.ini && d <= state.fim);
-    const perLoja = DATA.lojas.map(l => ({ l, fat: 0, com: 0, c250: 0, fat250: 0, cop: 0, ccop: 0, chopp: 0 }));
+    const perLoja = DATA.lojas.map(l => ({ l, fat: 0, com: 0, c250: 0, fat250: 0, cop: 0, ccop: 0, chopp: 0, cli: 0, fatCli: 0 }));
     const perDay = dias.map(d => ({ d, fat: 0, com: 0, c250: 0, cop: 0 }));
     // vendas: [loja, dia, faturamento, comandas, comandas>limite, faturamento>limite,
-    //          copos entregues (item COPO ESPETTO ANIVER 15), comandas com copo]
+    //          copos entregues (item COPO ESPETTO ANIVER 15), comandas com copo, clientes (TC do ERP)]
     for (const v of DATA.vendas) {
-      const [li, di, fat, com, c250, f250, cop = 0, ccop = 0] = v;
+      const [li, di, fat, com, c250, f250, cop = 0, ccop = 0, cli = 0] = v;
       if (!inDay[di] || !state.lojas.has(li)) continue;
       const p = perLoja[li];
       p.fat += fat; p.com += com; p.c250 += c250; p.fat250 += f250; p.cop += cop; p.ccop += ccop;
+      p.cli += cli; if (cli) p.fatCli += fat; // ticket por cliente só com faturamento de dias que têm clientes
       const q = perDay[di];
       q.fat += fat; q.com += com; q.c250 += c250; q.cop += cop;
     }
@@ -340,9 +341,9 @@
     const tot = perLoja.reduce((a, p) => {
       if (!state.lojas.has(p.l.i)) return a;
       a.fat += p.fat; a.com += p.com; a.c250 += p.c250; a.fat250 += p.fat250; a.copos += p.l.copos || 0;
-      a.cop += p.cop; a.ccop += p.ccop;
+      a.cop += p.cop; a.ccop += p.ccop; a.cli += p.cli; a.fatCli += p.fatCli;
       return a;
-    }, { fat: 0, com: 0, c250: 0, fat250: 0, copos: 0, cop: 0, ccop: 0 });
+    }, { fat: 0, com: 0, c250: 0, fat250: 0, copos: 0, cop: 0, ccop: 0, cli: 0, fatCli: 0 });
     const days = perDay.filter((_, i) => inDay[i]);
     return { perLoja, days, prodMap, tot };
   }
@@ -366,10 +367,10 @@
     // faturamento nos dias com dado em 2025; comandas, ticket médio e > R$ 250 nos dias com comandas em 2025.
     const soFat = AA.so_faturamento || {};
     const perLoja = DATA.lojas.map(l => ({
-      fat: 0, com: 0, c250: 0, fatTm: 0, tem: false, soFat: soFat[l.codigo] || null, dias: new Set(), diasCom: new Set(),
+      fat: 0, com: 0, c250: 0, fatTm: 0, cli: 0, fatCli: 0, tem: false, soFat: soFat[l.codigo] || null, dias: new Set(), diasCom: new Set(),
     }));
     const perDia = new Map(); // data equivalente em 2026 -> totais de 2025
-    for (const [li, di, fat, com, c250] of AA.vendas) {
+    for (const [li, di, fat, com, c250, , cli = 0] of AA.vendas) {
       if (!state.lojas.has(li)) continue;
       const p = perLoja[li];
       p.tem = true; // a loja já existia no ano anterior
@@ -382,6 +383,7 @@
       if (!inDay[di]) continue;
       p.fat += fat; p.com += com; p.c250 += c250;
       if (com) p.fatTm += fat; // ticket médio só com faturamento que tem comandas
+      p.cli += cli; if (cli) p.fatCli += fat;
       const d26 = isoAdd(AA.dias[di], DIAS_ANO);
       p.dias.add(d26);
       if (com) p.diasCom.add(d26);
@@ -403,8 +405,11 @@
       cur.q += qt; cur.v += vl;
       prodMap.set(pi, cur);
     }
-    const tot = perLoja.reduce((a, p) => { a.fat += p.fat; a.com += p.com; a.c250 += p.c250; a.fatTm += p.fatTm; return a; }, { fat: 0, com: 0, c250: 0, fatTm: 0 });
+    const tot = perLoja.reduce((a, p) => {
+      a.fat += p.fat; a.com += p.com; a.c250 += p.c250; a.fatTm += p.fatTm; a.cli += p.cli; a.fatCli += p.fatCli; return a;
+    }, { fat: 0, com: 0, c250: 0, fatTm: 0, cli: 0, fatCli: 0 });
     tot.tm = tot.com ? tot.fatTm / tot.com : 0;
+    tot.tmCli = tot.cli ? tot.fatCli / tot.cli : 0;
     perLoja.forEach(p => { p.tm = p.com ? p.fatTm / p.com : 0; });
     return { perLoja, perDia, prodMap, tot, ini, fim, parcial: fimCmp < state.fim };
   }
@@ -527,6 +532,12 @@
     $('kFatAA').innerHTML = aa ? linhaAA(tot.fat, aa.tot.fat, brlShort, aa) : '';
     $('kComAA').innerHTML = aa ? linhaAA(tot.com, aa.tot.com, int, aa) : '';
     $('kTmAA').innerHTML = aa ? linhaAA(tm, aa.tot.tm, brl, aa) : '';
+    const tmCli = tot.cli ? tot.fatCli / tot.cli : 0;
+    $('kCli').textContent = int(tot.cli);
+    $('kCliS').textContent = `média ${int(tot.cli / nDays)} / dia · ${tot.com ? (tot.cli / tot.com).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : '—'} por comanda`;
+    $('kTmCli').textContent = brl(tmCli);
+    $('kCliAA').innerHTML = aa ? linhaAA(tot.cli, aa.tot.cli, int, aa) : '';
+    $('kTmCliAA').innerHTML = aa ? linhaAA(tmCli, aa.tot.tmCli, brl, aa) : '';
   }
 
   let focoRetornoCopos = null;
@@ -759,6 +770,8 @@
         <div><span>Faturamento</span><span>${brlShort(p.fat)}</span></div>
         <div><span>Ticket médio</span><span>${brl(p.tm)}</span></div>
         <div><span>Total comandas</span><span>${int(p.com)}</span></div>
+        <div><span>Clientes</span><span>${int(p.cli)}</span></div>
+        <div><span>Ticket por cliente</span><span>${brl(p.cli ? p.fatCli / p.cli : 0)}</span></div>
         <div><span>Estoque usado</span><span>${int(p.usados)} / ${int(p.l.copos)}</span></div></div>`,
         { direction: 'top', offset: [0, -r] });
       m.on('tooltipopen', e => { e.tooltip.getElement().querySelector('b').textContent = p.l.nome; });
@@ -850,8 +863,23 @@
     $('coposModalClose').addEventListener('click', fecharDetalheCopos);
     $('coposModal').addEventListener('click', e => { if (e.target.dataset.close) fecharDetalheCopos(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('coposModal').classList.contains('hidden')) fecharDetalheCopos(); });
-    $('sbOpen').addEventListener('click', () => $('app').classList.add('sb-on'));
-    $('sbClose').addEventListener('click', () => $('app').classList.remove('sb-on'));
+    // Sidebar: no celular abre por cima (sb-on); no desktop recolhe/mostra (sb-hidden, lembrado no navegador)
+    const mobile = () => window.matchMedia('(max-width: 900px)').matches;
+    const setSidebar = (oculta) => {
+      $('app').classList.toggle('sb-hidden', oculta);
+      $('sbOpen').setAttribute('aria-expanded', String(!oculta));
+      try { localStorage.setItem('copo15.sidebar', oculta ? 'oculta' : 'visivel'); } catch (e) { /* sem storage */ }
+      setTimeout(() => { if (map) map.invalidateSize(); }, 280); // após a transição da largura
+    };
+    try { if (localStorage.getItem('copo15.sidebar') === 'oculta') setSidebar(true); } catch (e) { /* sem storage */ }
+    $('sbOpen').addEventListener('click', () => {
+      if (mobile()) $('app').classList.add('sb-on');
+      else setSidebar(!$('app').classList.contains('sb-hidden'));
+    });
+    $('sbClose').addEventListener('click', () => {
+      if (mobile()) $('app').classList.remove('sb-on');
+      else setSidebar(true);
+    });
     $('sbBackdrop').addEventListener('click', () => $('app').classList.remove('sb-on'));
     $('fIni').addEventListener('change', e => {
       state.ini = clampDate(e.target.value || DATA.periodo.inicio);

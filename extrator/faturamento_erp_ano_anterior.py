@@ -9,6 +9,8 @@ as mesmas fontes da query de vendas do coletor, como a procedure faz em 2026:
   Carrefour Caxias  query do ERP), só nos dias em que a loja ainda não estava no Degust
 
 As comandas das lojas Espetto passam a ser os cupons da view (contagem de controles por loja/dia/tipo).
+Clientes (7º campo de cada linha de vendas) = TC do ERP: TC das views, QTE_PESS (Península) e
+TOTAL CLIENTES + CLIENTES DELIVERY (BD VENDAS).
 Comandas > R$ 250 (pela comanda) não mudam.
 
   python extrator/faturamento_erp_ano_anterior.py
@@ -23,26 +25,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from atualizar_dados import BASE, ROOT, connect, fetch, load_env, norm  # noqa: E402
 
 SQL_ESPETTO = """
-SELECT LOJA AS loja, CAST(DATA_HORA AS date) AS data, SUM(FATURAMENTO) AS fat, SUM(cupom) AS cup
+SELECT LOJA AS loja, CAST(DATA_HORA AS date) AS data, SUM(FATURAMENTO) AS fat, SUM(cupom) AS cup, SUM(TC) AS cli
 FROM master.dbo.vw_faturamento_espetto_CORRIGIDA3_cupom
 WHERE DATA_HORA >= ? AND DATA_HORA <= ?
 GROUP BY LOJA, CAST(DATA_HORA AS date)
 """
 SQL_MANE = """
-SELECT 'MAN CABO FRIO COLLAB' AS loja, CAST(DATA_HORA AS date) AS data, SUM(FATURAMENTO) AS fat, NULL AS cup
+SELECT 'MAN CABO FRIO COLLAB' AS loja, CAST(DATA_HORA AS date) AS data, SUM(FATURAMENTO) AS fat, NULL AS cup, SUM(TC) AS cli
 FROM master.dbo.mane_2025_mais1
 WHERE LOJA = 'MAN COLLAB CABO FRIO' AND DATA_HORA >= ? AND DATA_HORA <= ?
 GROUP BY CAST(DATA_HORA AS date)
 """
 SQL_PENINSULA = """
-SELECT N'ESP PENÍNSULA' AS loja, TRY_CONVERT(date, DATA, 103) AS data, SUM(TOT_PAGO) AS fat, NULL AS cup
+SELECT N'ESP PENÍNSULA' AS loja, TRY_CONVERT(date, DATA, 103) AS data, SUM(TOT_PAGO) AS fat, NULL AS cup, SUM(QTE_PESS) AS cli
 FROM bd_peninsula_frest.dbo.BD_VENDAS
 WHERE TRY_CONVERT(date, DATA, 103) >= ? AND TRY_CONVERT(date, DATA, 103) <= ?
 GROUP BY TRY_CONVERT(date, DATA, 103)
 """
 SQL_BD_VENDAS = """
-SELECT P.LOJA AS loja, CAST(P.DATA AS date) AS data, SUM(P.[Faturamento Bruto]) AS fat, NULL AS cup
-FROM (SELECT DISTINCT LOJA, DATA, [Faturamento Bruto], DELIVERY FROM bd_espetto.dbo.[BD VENDAS]
+SELECT P.LOJA AS loja, CAST(P.DATA AS date) AS data, SUM(P.[Faturamento Bruto]) AS fat, NULL AS cup,
+       SUM(ISNULL(P.[TOTAL CLIENTES], 0) + ISNULL(P.[CLIENTES DELIVERY], 0)) AS cli
+FROM (SELECT DISTINCT LOJA, DATA, [Faturamento Bruto], DELIVERY, [TOTAL CLIENTES], [CLIENTES DELIVERY] FROM bd_espetto.dbo.[BD VENDAS]
       WHERE DATA >= ? AND DATA <= ? AND LOJA IN ('ESP GRANDE RIO', 'ESP CAXIAS CARREFOUR')) P
 GROUP BY P.LOJA, CAST(P.DATA AS date)
 """
@@ -69,24 +72,28 @@ def main():
             # BD VENDAS só entra onde não há dado do Degust
             if nome == 'BD VENDAS' and (li, idx_dia[d]) in erp:
                 continue
-            erp[(li, idx_dia[d])] = (round(float(r.fat or 0), 2), None if r.cup is None else int(r.cup), nome)
+            erp[(li, idx_dia[d])] = (round(float(r.fat or 0), 2), None if r.cup is None else int(r.cup), nome,
+                                     int(r.cli or 0))
     cn.close()
 
     antes = {}
     for v in aa['vendas']:
         a = antes.setdefault(v[0], [0.0])
         a[0] += v[2]
+        del v[6:]
+        v.append(0)   # [6] = clientes (TC do ERP)
         e = erp.get((v[0], v[1]))
         if not e:
             continue
-        fat, cup, nome = e
+        fat, cup, nome, cli = e
         if nome == 'BD VENDAS' and v[3] != 0:   # dia com comandas veio do Degust: não troca pela BD VENDAS
             continue
+        v[6] = cli
         v[2] = fat
         if cup is not None and v[3] > 0:
             v[3] = cup
     tem = {(v[0], v[1]) for v in aa['vendas']}
-    novas = [[li, di, fat, 0, 0, 0] for (li, di), (fat, cup, nome) in erp.items() if (li, di) not in tem and fat]
+    novas = [[li, di, fat, 0, 0, 0, cli] for (li, di), (fat, cup, nome, cli) in erp.items() if (li, di) not in tem and fat]
     aa['vendas'] = sorted(aa['vendas'] + novas, key=lambda v: (v[0], v[1]))
     aa['faturamento_erp_em'] = dt.datetime.now().astimezone().isoformat(timespec='seconds')
     arq.write_text(json.dumps(aa, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
