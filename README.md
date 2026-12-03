@@ -28,7 +28,7 @@ Instalação do runner, secrets e variáveis: **[docs/CONFIGURAR_RUNNER.md](docs
 
 | Indicador | Regra |
 |---|---|
-| Faturamento | soma por comanda de consumo (valLiquido − valAcrescimo) + taxa de serviço − cortesias da comanda (mesma conta das views `vw_faturamento_*_cupom`) |
+| Faturamento | **faturamento do ERP (Panorama)**, por loja/dia, das mesmas fontes da query de vendas do coletor: `vw_faturamento_espetto_CORRIGIDA3` (Espetto: consumo + serviço − cortesia somados por loja/dia/tipo de venda), `mane_2025_mais1` (Cabo Frio Collab), `villa_lobos_salao` (Villa Lobos) e `faturamento_peninsula` (Península, TOT_PAGO). Em 2025 o mesmo, via `extrator/faturamento_erp_ano_anterior.py` (Grande Rio/Carrefour Caxias antes do Degust: [Faturamento Bruto] da BD VENDAS). Comandas das lojas Espetto = cupons da `vw_faturamento_espetto_CORRIGIDA3_cupom` |
 | Comandas > R$ 250 | comandas com **consumo** (sem taxa de serviço) maior que R$ 250, em todas as lojas |
 | Comandas | total de comandas distintas |
 | Ticket médio | faturamento ÷ comandas |

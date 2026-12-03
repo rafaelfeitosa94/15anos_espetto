@@ -130,7 +130,7 @@ OPTION (MAX_GRANT_PERCENT = 5, RECOMPILE);
 INSERT #pg (base, cod, data, tipo, comanda, cortesia)
 SELECT 'M', '13', CAST(dataVenda AS date), CAST(tipoVenda AS varchar(50)), CAST(controle AS varchar(50)), SUM(valor)
 FROM bd_mane_2025.dbo.BD_PAGAMENTOS_V2
-WHERE codLoja = 13 AND receita IN ('cortesia', 'DUO GORMET') AND cancelada = 'N' AND dataVenda >= @ini AND dataVenda < @fimx
+WHERE codLoja = 13 AND receita IN ('cortesia', 'DUO GORMET', 'DUO GOURMET') AND cancelada = 'N' AND dataVenda >= @ini AND dataVenda < @fimx
 GROUP BY CAST(dataVenda AS date), CAST(tipoVenda AS varchar(50)), CAST(controle AS varchar(50))
 OPTION (MAX_GRANT_PERCENT = 5, RECOMPILE);
 
@@ -244,6 +244,50 @@ FROM #com
 WHERE loja IS NOT NULL
 GROUP BY loja, data
 OPTION (MAX_GRANT_PERCENT = 5, RECOMPILE);
+
+-- Faturamento do dia = faturamento do ERP (Panorama), mesmas fontes da query de vendas do coletor:
+--   Espetto: vw_faturamento_espetto_CORRIGIDA3 (consumo + serviço - cortesia somados por loja/dia/tipo de venda,
+--            não por comanda: serviço e cortesia de controle sem venda também entram);
+--   Cabo Frio Collab: mane_2025_mais1 (mesma conta, base Mané loja 13);
+--   Villa Lobos: villa_lobos_salao (Zig, sem bônus e sem os apps de delivery);
+--   Península: faturamento_peninsula (BD_VENDAS.TOT_PAGO).
+-- Comandas, > R$ 250 e copos continuam pelas comandas. Cupons do Espetto = vw_faturamento_espetto_CORRIGIDA3_cupom
+-- (contagem de controles por loja/dia/tipo), que é a mesma contagem de #com.
+IF @parte = 'vendas'
+BEGIN
+CREATE TABLE #erp (loja nvarchar(150), data date, fat decimal(16, 2));
+WITH vv AS (SELECT base, loja, cod, data, tipo, SUM(consumo) AS c FROM #v GROUP BY base, loja, cod, data, tipo),
+     tt AS (SELECT base, cod, data, tipo, SUM(servico) AS s FROM #t GROUP BY base, cod, data, tipo),
+     gg AS (SELECT base, cod, data, tipo, SUM(cortesia) AS g FROM #pg GROUP BY base, cod, data, tipo)
+INSERT #erp (loja, data, fat)
+SELECT vv.loja, vv.data, CAST(SUM(vv.c + ISNULL(tt.s, 0) - ISNULL(gg.g, 0)) AS decimal(16, 2))
+FROM vv
+LEFT JOIN tt ON tt.base = vv.base AND tt.cod = vv.cod AND tt.data = vv.data AND tt.tipo = vv.tipo
+LEFT JOIN gg ON gg.base = vv.base AND gg.cod = vv.cod AND gg.data = vv.data AND gg.tipo = vv.tipo
+GROUP BY vv.loja, vv.data;
+
+INSERT #erp (loja, data, fat)
+SELECT N'ESP VILLA LOBOS', CAST(eventDate AS date), CAST(SUM(value_float) AS decimal(16, 2))
+FROM bd_zig.dbo.BD_VENDAS
+WHERE eventDate >= @ini AND eventDate < @fimx
+  AND paymentName <> N'BÔNUS' AND paymentName <> N'IFOOD' AND paymentName <> N'RAPPI'
+  AND paymentName <> N'DELIVERY ONLINE' AND paymentName <> N'UBER'
+GROUP BY CAST(eventDate AS date)
+OPTION (MAX_GRANT_PERCENT = 5, RECOMPILE);
+
+INSERT #erp (loja, data, fat)
+SELECT @pen, TRY_CONVERT(date, DATA, 103), CAST(SUM(TOT_PAGO) AS decimal(16, 2))
+FROM bd_peninsula_frest.dbo.BD_VENDAS
+WHERE TRY_CONVERT(date, DATA, 103) >= @inicio AND TRY_CONVERT(date, DATA, 103) <= @fim
+GROUP BY TRY_CONVERT(date, DATA, 103);
+
+UPDATE v SET fat = e.fat
+FROM #ven v JOIN #erp e ON e.loja = v.loja AND e.data = v.data;
+INSERT #ven (loja, data, fat, com, c250, f250, cop, ccop)
+SELECT e.loja, e.data, e.fat, 0, 0, 0, 0, 0
+FROM #erp e
+WHERE e.loja IS NOT NULL AND NOT EXISTS (SELECT 1 FROM #ven v WHERE v.loja = e.loja AND v.data = e.data);
+END
 
 -- junta os copos entregues às vendas do dia (e cria a linha se só houver copo)
 UPDATE v SET cop = c.cop, ccop = c.ccop

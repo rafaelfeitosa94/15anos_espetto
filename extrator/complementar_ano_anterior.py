@@ -13,6 +13,7 @@ Faturamento = [Faturamento Bruto] - DELIVERY, como na query de referência da BD
 As linhas entram com comandas = 0 e a loja fica listada em "so_faturamento". No dashboard, a loja é comparada
 com 2026 só nas mesmas datas: o faturamento nos dias com dado em 2025, e comandas, ticket médio e > R$ 250
 só nos dias com comandas em 2025 (Degust).
+Depois de rodar, rode extrator/faturamento_erp_ano_anterior.py (faturamento do ERP).
 Pode rodar mais de uma vez: as linhas da BD VENDAS (comandas = 0) dessas lojas são substituídas.
 
 Também acrescenta a Península (PDV próprio, bd_peninsula_frest.dbo.BD_VENDAS, com comandas): faturamento e
