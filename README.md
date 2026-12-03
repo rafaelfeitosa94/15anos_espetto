@@ -32,7 +32,7 @@ Instalação do runner, secrets e variáveis: **[docs/CONFIGURAR_RUNNER.md](docs
 | Comandas > R$ 250 | comandas com **consumo** (sem taxa de serviço) maior que R$ 250, em todas as lojas |
 | Comandas | total de comandas distintas |
 | Ticket médio | faturamento ÷ comandas |
-| Total de clientes | TC do ERP (como o Panorama): `qtdCliente` da `BD_TC_V2` (Espetto e Cabo Frio Collab), pessoas distintas da `bd_zig.dbo.BD_TC` (Villa Lobos) e `QTE_PESS` (Península). Em 2025: TC das views e, em Grande Rio/Carrefour Caxias antes do Degust, TOTAL CLIENTES + CLIENTES DELIVERY da BD VENDAS. Depende de a loja informar o nº de pessoas (ex.: Americana quase não informa) |
+| Total de clientes | TC do ERP (como o Panorama): `qtdCliente` da `BD_TC_V2` (Espetto e Cabo Frio Collab), pessoas distintas da `bd_zig.dbo.BD_TC` (Villa Lobos) e `QTE_PESS` (Península). Em 2025: TC das views e, em Grande Rio/Carrefour Caxias antes do Degust, TOTAL CLIENTES + CLIENTES DELIVERY da BD VENDAS. Por loja e dia vale o **maior** entre esse TC e a **TC P/ PAG** (cada pagamento = 1 cliente; query `tc_pag` do B.I.: `BD_PAGAMENTOS_V2` do Espetto e da Mané loja 13, sem cortesia e "(IFOOD) OUTROS", e `bd_zig.dbo.BD_TC` da Villa Lobos), como o Panorama do ERP desde 03/12/2026 — corrige o TC lançado errado à mão sem nunca ficar abaixo dele. A Península não tem TC P/ PAG |
 | Ticket por cliente | faturamento ÷ clientes, só nos dias com clientes informados |
 | Copos entregues | quantidade do item de venda **COPO ESPETTO ANIVER 15** (lançado a R$ 0) nas comandas: produtos do Espetto, da Mané loja 13 (Cabo Frio Collab) e da Zig (Villa Lobos). Península (PDV próprio, base `bd_peninsula_frest`): item **COPO NIVER ESPETTO** |
 | Comandas com copo | comandas em que o item do copo foi lançado |

@@ -10,7 +10,8 @@ as mesmas fontes da query de vendas do coletor, como a procedure faz em 2026:
 
 As comandas das lojas Espetto passam a ser os cupons da view (contagem de controles por loja/dia/tipo).
 Clientes (7º campo de cada linha de vendas) = TC do ERP: TC das views, QTE_PESS (Península) e
-TOTAL CLIENTES + CLIENTES DELIVERY (BD VENDAS).
+TOTAL CLIENTES + CLIENTES DELIVERY (BD VENDAS); por loja e dia vale o maior entre esse TC e a "TC P/ PAG" (cada
+pagamento = 1 cliente; query tc_pag do B.I., Espetto e Cabo Frio Collab), como o Panorama do ERP desde 03/12/2026.
 Comandas > R$ 250 (pela comanda) não mudam.
 
   python extrator/faturamento_erp_ano_anterior.py
@@ -50,6 +51,23 @@ FROM (SELECT DISTINCT LOJA, DATA, [Faturamento Bruto], DELIVERY, [TOTAL CLIENTES
 GROUP BY P.LOJA, CAST(P.DATA AS date)
 """
 
+# "TC P/ PAG" (query tc_pag do B.I.): pagamentos por loja e dia, todos os tipos de venda.
+SQL_PAG_ESPETTO = """
+SELECT l.lojas AS loja, CAST(p.dataVenda AS date) AS data, COUNT(p.controle) AS pag
+FROM bd_espetto_2025.dbo.BD_PAGAMENTOS_V2 p
+JOIN bd_espetto_2025.dbo.BD_LOJAS_DEGUST l ON l.id = p.codLoja
+WHERE p.cancelada = 'N' AND p.receita <> 'cortesia' AND p.receita <> '(IFOOD) OUTROS'
+  AND p.dataVenda >= ? AND p.dataVenda <= ?
+GROUP BY l.lojas, CAST(p.dataVenda AS date)
+"""
+SQL_PAG_MANE = """
+SELECT 'MAN CABO FRIO COLLAB' AS loja, CAST(dataVenda AS date) AS data, COUNT(controle) AS pag
+FROM bd_mane_2025.dbo.BD_PAGAMENTOS_V2
+WHERE codLoja = 13 AND cancelada = 'N' AND receita <> 'cortesia' AND receita <> '(IFOOD) OUTROS'
+  AND dataVenda >= ? AND dataVenda <= ?
+GROUP BY CAST(dataVenda AS date)
+"""
+
 
 def main():
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
@@ -74,6 +92,13 @@ def main():
                 continue
             erp[(li, idx_dia[d])] = (round(float(r.fat or 0), 2), None if r.cup is None else int(r.cup), nome,
                                      int(r.cli or 0))
+    pag = {}
+    for nome, sql in [('P/PAG Espetto', SQL_PAG_ESPETTO), ('P/PAG Mané', SQL_PAG_MANE)]:
+        for r in fetch(cn, sql, per, nome):
+            li = idx_loja.get(norm(r.loja))
+            d = r.data.isoformat() if r.data else None
+            if li is not None and d in idx_dia:
+                pag[(li, idx_dia[d])] = pag.get((li, idx_dia[d]), 0) + int(r.pag or 0)
     cn.close()
 
     antes = {}
@@ -95,6 +120,8 @@ def main():
     tem = {(v[0], v[1]) for v in aa['vendas']}
     novas = [[li, di, fat, 0, 0, 0, cli] for (li, di), (fat, cup, nome, cli) in erp.items() if (li, di) not in tem and fat]
     aa['vendas'] = sorted(aa['vendas'] + novas, key=lambda v: (v[0], v[1]))
+    for v in aa['vendas']:   # clientes: o maior entre o TC e a "TC P/ PAG" do dia
+        v[6] = max(v[6], pag.get((v[0], v[1]), 0))
     aa['faturamento_erp_em'] = dt.datetime.now().astimezone().isoformat(timespec='seconds')
     arq.write_text(json.dumps(aa, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 

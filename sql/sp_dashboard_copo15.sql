@@ -251,7 +251,8 @@ OPTION (MAX_GRANT_PERCENT = 5, RECOMPILE);
 --   Cabo Frio Collab: mane_2025_mais1 (mesma conta, base Mané loja 13);
 --   Villa Lobos: villa_lobos_salao (Zig, sem bônus e sem os apps de delivery);
 --   Península: faturamento_peninsula (BD_VENDAS.TOT_PAGO).
--- Clientes = TC do ERP: qtdCliente da BD_TC_V2 (Espetto/Mané), pessoas distintas da BD_TC (Zig) e QTE_PESS (Península).
+-- Clientes = TC do ERP: qtdCliente da BD_TC_V2 (Espetto/Mané), pessoas distintas da BD_TC (Zig) e QTE_PESS (Península);
+-- por loja e dia vale o maior entre esse TC e a "TC P/ PAG" (logo abaixo).
 -- Comandas, > R$ 250 e copos continuam pelas comandas. Cupons do Espetto = vw_faturamento_espetto_CORRIGIDA3_cupom
 -- (contagem de controles por loja/dia/tipo), que é a mesma contagem de #com.
 IF @parte = 'vendas'
@@ -282,6 +283,34 @@ SELECT @pen, TRY_CONVERT(date, DATA, 103), CAST(SUM(TOT_PAGO) AS decimal(16, 2))
 FROM bd_peninsula_frest.dbo.BD_VENDAS
 WHERE TRY_CONVERT(date, DATA, 103) >= @inicio AND TRY_CONVERT(date, DATA, 103) <= @fim
 GROUP BY TRY_CONVERT(date, DATA, 103);
+
+-- Clientes = o MAIOR entre o TC lançado e a "TC P/ PAG" (cada pagamento = 1 cliente: corrige o TC lançado errado à mão),
+-- por loja e dia — a mesma regra do Panorama do ERP desde 03/12/2026 (query tc_pag do B.I.). A Península não tem TC P/ PAG.
+CREATE TABLE #pagtc (loja nvarchar(150), data date, pag int);
+INSERT #pagtc (loja, data, pag)
+SELECT l.lojas, CAST(p.dataVenda AS date), COUNT(p.controle)
+FROM bd_espetto_2025.dbo.BD_PAGAMENTOS_V2 p
+JOIN bd_espetto_2025.dbo.BD_LOJAS_DEGUST l ON l.id = p.codLoja
+WHERE p.cancelada = 'N' AND p.receita <> 'cortesia' AND p.receita <> '(IFOOD) OUTROS'
+  AND p.dataVenda >= @ini AND p.dataVenda < @fimx
+GROUP BY l.lojas, CAST(p.dataVenda AS date)
+OPTION (MAX_GRANT_PERCENT = 5, RECOMPILE);
+INSERT #pagtc (loja, data, pag)
+SELECT 'MAN CABO FRIO COLLAB', CAST(dataVenda AS date), COUNT(controle)
+FROM bd_mane_2025.dbo.BD_PAGAMENTOS_V2
+WHERE codLoja = 13 AND cancelada = 'N' AND receita <> 'cortesia' AND receita <> '(IFOOD) OUTROS'
+  AND dataVenda >= @ini AND dataVenda < @fimx
+GROUP BY CAST(dataVenda AS date)
+OPTION (MAX_GRANT_PERCENT = 5, RECOMPILE);
+INSERT #pagtc (loja, data, pag)
+SELECT N'ESP VILLA LOBOS', CAST(date AS date), COUNT(userName)
+FROM bd_zig.dbo.BD_TC
+WHERE date >= @ini AND date < @fimx
+GROUP BY CAST(date AS date)
+OPTION (MAX_GRANT_PERCENT = 5, RECOMPILE);
+UPDATE e SET cli = p.pag
+FROM #erp e JOIN (SELECT loja, data, SUM(pag) AS pag FROM #pagtc GROUP BY loja, data) p ON p.loja = e.loja AND p.data = e.data
+WHERE p.pag > ISNULL(e.cli, 0);
 
 UPDATE v SET fat = e.fat, cli = ISNULL(e.cli, 0)
 FROM #ven v JOIN #erp e ON e.loja = v.loja AND e.data = v.data;
